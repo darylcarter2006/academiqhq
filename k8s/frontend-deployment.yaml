@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: academiqhq-frontend
+  namespace: academiqhq
+  labels:
+    app: academiqhq-frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: academiqhq-frontend
+  template:
+    metadata:
+      labels:
+        app: academiqhq-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: academiqhq-frontend:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: BACKEND_URL
+              value: http://academiqhq-backend:8000
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: academiqhq-frontend
+  namespace: academiqhq
+spec:
+  selector:
+    app: academiqhq-frontend
+  ports:
+    - port: 8080
+      targetPort: 8080

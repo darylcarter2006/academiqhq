@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: academiqhq-backend
+  namespace: academiqhq
+  labels:
+    app: academiqhq-backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: academiqhq-backend
+  template:
+    metadata:
+      labels:
+        app: academiqhq-backend
+    spec:
+      containers:
+        - name: backend
+          image: academiqhq-backend:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: academiqhq-backend-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: academiqhq-backend
+  namespace: academiqhq
+spec:
+  selector:
+    app: academiqhq-backend
+  ports:
+    - port: 8000
+      targetPort: 8000
