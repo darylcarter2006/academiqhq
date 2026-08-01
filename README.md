@@ -18,6 +18,10 @@ Enter a course code, describe what matters to you — easy grader, engaging lect
 ![Claude](https://img.shields.io/badge/Claude-Sonnet_4.6-D97757?style=flat-square)
 ![Render](https://img.shields.io/badge/Render-Backend-46E3B7?style=flat-square&logo=render&logoColor=black)
 ![Vercel](https://img.shields.io/badge/Vercel-Frontend-000000?style=flat-square&logo=vercel&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Multi--stage-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-Helm_%2B_HPA-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
+![Grafana](https://img.shields.io/badge/Grafana-Monitoring-F46800?style=flat-square&logo=grafana&logoColor=white)
+[![CI](https://github.com/darylcarter2006/academiqhq/actions/workflows/ci.yml/badge.svg)](https://github.com/darylcarter2006/academiqhq/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)
 
 ---
@@ -105,6 +109,10 @@ POST /api/recommend                          GET /api/sections
 | Rate limiting | slowapi |
 | Backend hosting | Render |
 | Frontend hosting | Vercel |
+| Containerization | Docker (multi-stage builds, non-root, healthchecks) |
+| Orchestration (demo path) | Kubernetes via Helm chart, CPU-based HPA |
+| CI/CD | GitHub Actions — pytest + frontend build gate every PR, image build+push to GHCR on merge to `main` |
+| Monitoring (demo path) | Prometheus + Grafana (`kube-prometheus-stack`) |
 
 ---
 
@@ -180,6 +188,21 @@ npm run dev
 
 Vite proxies all `/api/*` requests to `localhost:8000` automatically — no CORS setup needed in development.
 
+### 5. Run tests / build (optional)
+
+```bash
+# Backend — smoke tests pass with zero env vars set, matching CI
+cd backend
+pip install -r requirements-dev.txt
+pytest -v
+
+# Frontend production build
+cd frontend
+npm run build   # output goes to frontend/dist/
+```
+
+These are the same two checks GitHub Actions runs on every PR (`.github/workflows/ci.yml`).
+
 ---
 
 ## Environment Variables
@@ -219,6 +242,15 @@ In development, `VITE_API_URL` is not needed — Vite's proxy handles it.
 ## Project Structure
 
 ```
+academiqhq/
+├── backend/                      FastAPI app — see below
+├── frontend/                     React SPA — see below
+├── charts/academiqhq/            Helm chart for the local Kubernetes deployment path
+├── k8s/kind-cluster.yaml         kind cluster bootstrap config (the only piece not in the Helm chart)
+├── .github/workflows/ci.yml      pytest + frontend build gate every PR; image build+push to GHCR on merge to main
+├── render.yaml                   Render blueprint for the production backend
+└── LICENSE
+
 backend/
 ├── main.py                      FastAPI app, CORS, rate limiting, health endpoint, JWKS startup load
 ├── auth.py                      Supabase JWT verification (ES256 via JWKS, auto re-fetch on rotation)
@@ -236,8 +268,14 @@ backend/
 ├── db/
 │   ├── database.py               RMP SQLite cache (7-day TTL) + Supabase Postgres schedule storage
 │   └── supabase_schema.sql       saved_schedules table DDL — run once in Supabase SQL Editor
+├── tests/
+│   └── test_health.py            Smoke tests for /api/health — pass with zero env vars set, matching CI
 ├── limiter.py                    slowapi rate limiter shared instance
-└── requirements.txt
+├── requirements.txt
+├── requirements-dev.txt          Adds pytest for CI / local test runs
+├── pytest.ini
+├── Dockerfile                    python:3.12-slim, non-root, HEALTHCHECK on /api/health
+└── .dockerignore
 
 frontend/
 ├── src/
@@ -261,10 +299,14 @@ frontend/
 │   │   └── scheduleUtils.js       Schedule-string parsing, conflict detection, calendar grid math
 │   └── lib/
 │       └── supabase.js            Supabase client init
+├── public/                       Favicons
 ├── index.html
 ├── tailwind.config.js
 ├── vite.config.js
-└── vercel.json
+├── vercel.json
+├── Dockerfile                    Multi-stage: node:20-slim build → nginx:1.27-alpine serve
+├── nginx.conf.template           SPA fallback, security headers, /api/ reverse proxy to the backend
+└── .dockerignore
 ```
 
 ---
