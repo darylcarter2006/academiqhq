@@ -143,6 +143,58 @@ a minute. After the load stopped, replicas scaled back down to 2 roughly
 6 minutes later — consistent with the HPA's default 5-minute downscale
 stabilization window.
 
+## 6c. Monitoring (Prometheus + Grafana)
+
+Installed via the upstream `kube-prometheus-stack` chart into its own
+`monitoring` namespace (not part of this chart, since it's a third-party
+stack rather than an academiqhq-specific resource):
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+
+helm install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
+  -n monitoring --create-namespace --timeout 10m
+
+kubectl wait --for=condition=ready pod --all -n monitoring --timeout=180s
+```
+
+CPU/memory for every pod (including `academiqhq-backend`/`academiqhq-frontend`)
+is scraped automatically via the kubelet's cAdvisor endpoint — no
+ServiceMonitor or app changes needed, since the app doesn't expose a
+`/metrics` endpoint of its own. Confirm real data exists before trusting a
+dashboard:
+
+```bash
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
+# in another shell:
+curl -s 'http://localhost:9090/api/v1/query?query=container_cpu_usage_seconds_total{namespace="academiqhq"}' | head -c 300
+```
+
+Verified live: during a fresh load burst, this query (and the equivalent
+query run through Grafana's own datasource proxy, i.e. what a dashboard
+panel actually calls) returned real non-zero CPU-rate numbers
+(150–300 millicores per pod) for both backend and frontend pods —
+confirming Prometheus is genuinely scraping this namespace's containers,
+not just that the pods happen to be running.
+
+### Access Grafana
+
+```bash
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
+```
+
+Then open `http://localhost:3000`. Username `admin`, password:
+
+```bash
+kubectl --namespace monitoring get secrets kube-prometheus-stack-grafana \
+  -o jsonpath="{.data.admin-password}" | base64 -d ; echo
+```
+
+Built-in dashboards under **Dashboards → Kubernetes / Compute Resources /
+Namespace (Pods)**, filtered to the `academiqhq` namespace, show the same
+real CPU/memory data queried above.
+
 ## 7. Point academiqhq.local at the cluster
 
 Add this to `/etc/hosts`:
@@ -171,5 +223,7 @@ curl -I http://academiqhq.local:8081/
 ```bash
 helm uninstall academiqhq -n academiqhq
 kubectl delete namespace academiqhq
+helm uninstall kube-prometheus-stack -n monitoring
+kubectl delete namespace monitoring
 kind delete cluster --name academiqhq
 ```
