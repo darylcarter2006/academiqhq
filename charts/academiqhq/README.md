@@ -109,6 +109,40 @@ helm upgrade academiqhq ./charts/academiqhq -n academiqhq \
   --set frontend.image.tag=latest
 ```
 
+## 6b. Autoscaling (HorizontalPodAutoscaler)
+
+The backend Deployment has an HPA (`templates/hpa.yaml`): min 2 / max 5
+replicas, targeting 70% average CPU utilization (against the 100m CPU
+request per pod). It needs `metrics-server` in the cluster, which kind
+does not ship by default:
+
+```bash
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+
+# kind's kubelet serves a self-signed cert that metrics-server rejects by
+# default — patch in --kubelet-insecure-tls (a known kind-specific requirement):
+kubectl patch deployment metrics-server -n kube-system --type='json' \
+  -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+
+kubectl rollout status deployment/metrics-server -n kube-system --timeout=90s
+```
+
+Confirm it's returning real numbers before trusting the HPA (`kubectl get hpa`
+shows `<unknown>` for a while after metrics-server first starts — this clears
+on its own within ~30s once it completes its first scrape):
+
+```bash
+kubectl top pods -n academiqhq
+kubectl get hpa -n academiqhq
+```
+
+Verified live: 40 parallel `curl` loops against `/api/health` through the
+ingress for ~150s pushed CPU utilization to 200–500% of the 70% target,
+scaling the backend from 2 → 5 replicas (the configured max) within about
+a minute. After the load stopped, replicas scaled back down to 2 roughly
+6 minutes later — consistent with the HPA's default 5-minute downscale
+stabilization window.
+
 ## 7. Point academiqhq.local at the cluster
 
 Add this to `/etc/hosts`:
