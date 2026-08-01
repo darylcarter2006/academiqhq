@@ -108,6 +108,21 @@ POST /api/recommend                          GET /api/sections
 
 ---
 
+## Deployment
+
+The app has two independent deployment paths: the production deployment (Render for the backend, Vercel for the frontend), and a fully containerized local Kubernetes deployment used for demo/portfolio purposes. Neither depends on the other.
+
+The Kubernetes path includes:
+- **Docker** — multi-stage builds, non-root containers, healthchecks for both backend and frontend
+- **GitHub Actions CI** — pytest + frontend build gate every PR; on merge to `main`, both images are built and pushed to GHCR
+- **Helm chart** (`charts/academiqhq/`) — parameterized replica counts, image repo/tag, resources, and ingress host
+- **HorizontalPodAutoscaler** — CPU-based, 2–5 backend replicas, verified to scale up and back down under real generated load
+- **Monitoring** — Prometheus + Grafana via `kube-prometheus-stack`, scraping real CPU/memory metrics for the app's pods
+
+See [`charts/academiqhq/README.md`](charts/academiqhq/README.md) for setup and run instructions.
+
+---
+
 ## Screenshots
 
 <!-- Add screenshots here -->
