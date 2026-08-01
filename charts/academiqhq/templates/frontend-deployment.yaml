@@ -2,11 +2,11 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: academiqhq-frontend
-  namespace: academiqhq
+  namespace: {{ .Values.namespace }}
   labels:
     app: academiqhq-frontend
 spec:
-  replicas: 2
+  replicas: {{ .Values.frontend.replicaCount }}
   selector:
     matchLabels:
       app: academiqhq-frontend
@@ -17,20 +17,15 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: academiqhq-frontend:local
-          imagePullPolicy: IfNotPresent
+          image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
           ports:
             - containerPort: 8080
           env:
             - name: BACKEND_URL
-              value: http://academiqhq-backend:8000
+              value: http://academiqhq-backend:{{ .Values.backend.service.port }}
           resources:
-            requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: 200m
-              memory: 128Mi
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
           readinessProbe:
             httpGet:
               path: /
@@ -48,10 +43,10 @@ apiVersion: v1
 kind: Service
 metadata:
   name: academiqhq-frontend
-  namespace: academiqhq
+  namespace: {{ .Values.namespace }}
 spec:
   selector:
     app: academiqhq-frontend
   ports:
-    - port: 8080
+    - port: {{ .Values.frontend.service.port }}
       targetPort: 8080
